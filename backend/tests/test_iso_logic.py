@@ -1,6 +1,6 @@
 import pytest
 from app.parsers.pain_001 import Pain001Parser
-from app.parsers.validator import ISO20022Validator
+from app.parsers.validator import ISO20022Validator, is_valid_iban_checksum
 
 def test_pain_001_parser_extraction():
     xml_content = b"""<?xml version="1.0" encoding="UTF-8"?>
@@ -68,6 +68,13 @@ def test_iso_validator_iban_patterns():
     assert ISO20022Validator.validate_iban("DE998877", patterns) is True
     assert ISO20022Validator.validate_iban("FR123", patterns) is True
     assert ISO20022Validator.validate_iban("GB123", patterns) is False
+
+
+def test_iban_checksum_basic_structure_and_mod97():
+    assert is_valid_iban_checksum("de89 3704 0044 0532 0130 00")
+    assert not is_valid_iban_checksum("DE00370400440532013000")
+    assert not is_valid_iban_checksum(None)
+    assert not is_valid_iban_checksum("DE12")
 
 def test_iso_validator_currency():
     assert ISO20022Validator.validate_currency("EUR", "EUR") is True

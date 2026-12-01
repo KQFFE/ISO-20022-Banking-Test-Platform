@@ -1,5 +1,29 @@
-from typing import List, Any
+from typing import List, Any, Optional
 from datetime import datetime, date
+
+
+def iban_mod97(value: str) -> int:
+    remainder = 0
+    for character in value:
+        numeric = str(ord(character) - ord("A") + 10) if character.isalpha() else character
+        for digit in numeric:
+            remainder = (remainder * 10 + int(digit)) % 97
+    return remainder
+
+
+def is_valid_iban_checksum(iban: Optional[str]) -> bool:
+    """Check basic IBAN structure and mod-97 checksum, not account ownership."""
+    if not isinstance(iban, str):
+        return False
+    normalized = iban.replace(" ", "").upper()
+    if not normalized.isascii() or not 15 <= len(normalized) <= 34:
+        return False
+    if not normalized.isalnum():
+        return False
+    if not normalized[:2].isalpha() or not normalized[2:4].isdigit():
+        return False
+    return iban_mod97(normalized[4:] + normalized[:4]) == 1
+
 
 class ISO20022Validator:
     """

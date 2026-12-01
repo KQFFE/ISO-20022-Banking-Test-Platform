@@ -19,6 +19,7 @@ class FlowCreate(BaseModel):
     back_dated: Optional[bool] = False
     future_dated: Optional[bool] = False
     duplicate_check: Optional[bool] = False
+    iban_checksum_validation: bool = False
     currency_validation: Optional[bool] = False
     allowed_currency: Optional[str] = ""
 
@@ -57,6 +58,8 @@ def update_flow(flow_id: int, flow: FlowCreate, db: Session = Depends(get_db)):
             raise HTTPException(status_code=404, detail="Flow definition not found")
         
         update_data = flow.model_dump()
+        if "iban_checksum_validation" not in flow.model_fields_set:
+            update_data.pop("iban_checksum_validation")
         valid_attrs = Flow.__mapper__.attrs.keys()
         for key, value in update_data.items():
             if key in valid_attrs:

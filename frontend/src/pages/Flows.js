@@ -16,6 +16,7 @@ function Flows() {
     back_dated: false,
     future_dated: false,
     duplicate_check: false,
+    iban_checksum_validation: false,
     currency_validation: false,
     allowed_currency: ''
   });
@@ -73,6 +74,7 @@ function Flows() {
         back_dated: false,
         future_dated: false,
         duplicate_check: false,
+        iban_checksum_validation: false,
         currency_validation: false,
         allowed_currency: ''
       });
@@ -99,6 +101,7 @@ function Flows() {
       back_dated: !!flow.back_dated,
       future_dated: !!flow.future_dated,
       duplicate_check: !!flow.duplicate_check,
+      iban_checksum_validation: !!flow.iban_checksum_validation,
       currency_validation: !!flow.currency_validation,
       allowed_currency: flow.allowed_currency || ''
     });
@@ -208,6 +211,15 @@ function Flows() {
               />
               Duplicate Check
             </label>
+            <label htmlFor="iban-checksum-validation" className="flex items-center gap-2 text-sm">
+              <input
+                id="iban-checksum-validation"
+                type="checkbox"
+                checked={newFlow.iban_checksum_validation}
+                onChange={(e) => setNewFlow({...newFlow, iban_checksum_validation: e.target.checked})}
+              />
+              Validate IBAN checksum
+            </label>
             <div className="mt-4 pt-4 border-t border-gray-100">
               <label htmlFor="currency-validation" className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
                 <input 
@@ -278,6 +290,7 @@ function Flows() {
                     back_dated: false,
                     future_dated: false,
                     duplicate_check: false,
+                    iban_checksum_validation: false,
                     currency_validation: false,
                     allowed_currency: ''
                   });

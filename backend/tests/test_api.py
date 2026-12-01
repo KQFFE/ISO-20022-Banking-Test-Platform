@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from app.main import app
 from app.db.session import get_db
 from app.db.models import Base, Transaction
+from app.services.synthetic_data import SyntheticPaymentGenerator
 
 # Use a separate in-memory SQLite for testing
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test_temp.db"
@@ -212,6 +213,64 @@ def test_flow_currency_validation_persistence():
         
         # 3. Cleanup
         client.delete(f"/flows/{created_flow['id']}")
+
+
+def test_optional_iban_checksum_validation():
+    today = datetime.now().date().isoformat()
+    valid_iban = SyntheticPaymentGenerator(seed=42).generate(1)[0].debtor_iban
+    invalid_iban = valid_iban[:2] + "00" + valid_iban[4:]
+    flow_data = {
+        "name": "Checksum Flow",
+        "direction": "Outbound",
+        "message_format": "Pain.001",
+        "valid_ibans": ["DE%"],
+    }
+
+    def upload(client, flow_id, message_id, iban):
+        xml = (
+            f'<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.03">'
+            f'<CstmrCdtTrfInitn><GrpHdr><MsgId>{message_id}</MsgId></GrpHdr>'
+            f'<PmtInf><ReqdExctnDt>{today}</ReqdExctnDt>'
+            f'<DbtrAcct><Id><IBAN>{iban}</IBAN></Id></DbtrAcct>'
+            f'<CdtTrfTxInf><PmtId><InstrId>{message_id}</InstrId></PmtId>'
+            f'<Amt><InstdAmt Ccy="EUR">1.00</InstdAmt></Amt></CdtTrfTxInf>'
+            f'</PmtInf></CstmrCdtTrfInitn></Document>'
+        ).encode()
+        response = client.post(
+            f"/transactions/upload/{flow_id}",
+            files={"file": (f"{message_id}.xml", xml, "application/xml")},
+        )
+        assert response.status_code == 200
+        with TestingSessionLocal() as db:
+            tx = db.query(Transaction).filter(Transaction.instruction_id == message_id).one()
+            return tx.status, tx.raw_data["validation_errors"]
+
+    with TestClient(app) as client:
+        created = client.post("/flows/", json=flow_data)
+        assert created.status_code == 200
+        assert created.json()["iban_checksum_validation"] is False
+        flow_id = created.json()["id"]
+        assert upload(client, flow_id, "CHECK-OFF", "DE12345")[0] == "Pending"
+
+        updated = client.put(
+            f"/flows/{flow_id}", json={**flow_data, "iban_checksum_validation": True}
+        )
+        assert updated.status_code == 200
+        assert updated.json()["iban_checksum_validation"] is True
+        assert client.get("/flows/").json()[0]["iban_checksum_validation"] is True
+
+        status, errors = upload(client, flow_id, "CHECK-BAD", invalid_iban)
+        assert status == "Validation Failed"
+        assert any("invalid format or checksum" in error for error in errors)
+        assert upload(client, flow_id, "CHECK-GOOD", valid_iban)[0] == "Pending"
+
+        updated = client.put(f"/flows/{flow_id}", json=flow_data)
+        assert updated.json()["iban_checksum_validation"] is True
+        updated = client.put(
+            f"/flows/{flow_id}", json={**flow_data, "iban_checksum_validation": False}
+        )
+        assert updated.json()["iban_checksum_validation"] is False
+        assert upload(client, flow_id, "CHECK-DISABLED", "DE12345")[0] == "Pending"
 
 def test_flow_crud_lifecycle():
     with TestClient(app) as client:

@@ -9,6 +9,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Optional
 
+from app.parsers.validator import iban_mod97, is_valid_iban_checksum
+
 PAIN001_NAMESPACE = "urn:iso:std:iso:20022:tech:xsd:pain.001.001.03"
 MAX_PAYMENT_COUNT = 500
 
@@ -34,27 +36,6 @@ class SyntheticPayment:
     remittance_info: str
 
 
-def _mod97(value: str) -> int:
-    remainder = 0
-    for character in value:
-        numeric = str(ord(character) - ord("A") + 10) if character.isalpha() else character
-        for digit in numeric:
-            remainder = (remainder * 10 + int(digit)) % 97
-    return remainder
-
-
-def is_valid_iban_checksum(iban: str) -> bool:
-    """Check the IBAN mod-97 checksum; this does not verify account ownership."""
-    normalized = iban.replace(" ", "").upper()
-    if not normalized.isascii() or not 15 <= len(normalized) <= 34:
-        return False
-    if not normalized.isalnum():
-        return False
-    if not normalized[:2].isalpha() or not normalized[2:4].isdigit():
-        return False
-    return _mod97(normalized[4:] + normalized[:4]) == 1
-
-
 def is_valid_synthetic_routing_pair(bic: str, iban: str) -> bool:
     """Check that a generated German IBAN uses the bank profile for its BIC."""
     normalized_iban = iban.replace(" ", "").upper()
@@ -74,7 +55,7 @@ def _make_german_iban(bank_code: str, account_number: str) -> str:
         raise ValueError("German account number must contain exactly 10 digits")
 
     bban = bank_code + account_number
-    check_digits = 98 - _mod97(bban + "131400")
+    check_digits = 98 - iban_mod97(bban + "131400")
     return f"DE{check_digits:02d}{bban}"
 
 

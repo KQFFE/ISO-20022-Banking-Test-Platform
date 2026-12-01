@@ -32,6 +32,7 @@ const FlowList = ({ flows, onEdit, onDelete }) => {
                                 {flow.back_dated && <div>• Back Dated</div>}
                                 {flow.future_dated && <div>• Future Dated</div>}
                                 {!!flow.duplicate_check && <div>• Duplicate Check</div>}
+                                {!!flow.iban_checksum_validation && <div>• IBAN Checksum</div>}
                             </td>
                             <td className="px-4 py-2 border text-right space-x-2 whitespace-nowrap">
                                 <button 

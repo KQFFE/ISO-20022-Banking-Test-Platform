@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Transaction, Flow
 from app.api.flows import FlowRead
 from app.parsers.registry import parser_registry, generator_registry
-from app.parsers.validator import ISO20022Validator
+from app.parsers.validator import ISO20022Validator, is_valid_iban_checksum
 
 UPLOAD_DIR = "uploads"
 if not os.path.exists(UPLOAD_DIR):
@@ -29,6 +29,8 @@ def _validate_transaction_item(item: dict, flow: Flow, index: int) -> list:
     if not ISO20022Validator.validate_iban(iban, flow.valid_ibans or []):
         allowed = ", ".join(flow.valid_ibans) if flow.valid_ibans else "None"
         errors.append(f"{instr_id}: IBAN '{iban}' does not match allowed patterns: [{allowed}]")
+    if flow.iban_checksum_validation and not is_valid_iban_checksum(iban):
+        errors.append(f"{instr_id}: IBAN '{iban}' has an invalid format or checksum")
     if flow.currency_validation and flow.allowed_currency:
         if not ISO20022Validator.validate_currency(item.get("currency"), flow.allowed_currency):
             errors.append(f"{instr_id}: Currency Mismatch: Flow requires {flow.allowed_currency}, but found {item.get('currency')}")

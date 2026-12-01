@@ -59,4 +59,25 @@ test.describe('Flow Definition Validations', () => {
     // Targeted synchronization using semantic roles
     await expect(page.getByRole('row').filter({ hasText: uniqueFlowName })).toBeVisible();
   });
+
+  test('saves and edits the optional IBAN checksum setting', async ({ page }) => {
+    await page.goto('/flows');
+    const checkbox = page.getByLabel('Validate IBAN checksum');
+    await expect(checkbox).not.toBeChecked();
+    await page.getByTestId('flow-name-input').fill(uniqueFlowName);
+    await checkbox.check();
+    await page.getByTestId('flow-submit-button').click();
+
+    const row = page.getByRole('row').filter({ hasText: uniqueFlowName });
+    await expect(row).toContainText('IBAN Checksum');
+    await page.reload();
+    await expect(row).toContainText('IBAN Checksum');
+    await row.getByRole('button', { name: /edit/i }).click();
+    await expect(checkbox).toBeChecked();
+    await checkbox.uncheck();
+    await page.getByTestId('flow-submit-button').click();
+    await expect(row).not.toContainText('IBAN Checksum');
+    await page.reload();
+    await expect(row).not.toContainText('IBAN Checksum');
+  });
 });

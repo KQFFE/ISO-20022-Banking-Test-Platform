@@ -14,8 +14,15 @@ The project is organized into two main components:
 - **ISO 20022 Parsing**: Support for `pain.001` (Customer Credit Transfer Initiation) and `camt.054` (Bank-to-Customer Debit/Credit Notification).
 - **Batch Processing**: Automatically groups multiple payment instructions within a single file under a unique Message ID (the MsgId field).
 - **Smart Summaries**: Calculates total batch amounts and transaction counts during upload for easy reconciliation.
-- **Validation**: Built-in BIC, IBAN, and date window validation (30-day back/future checks).
+- **Validation**: Flow-configured BIC allowlists, IBAN exact/prefix patterns, optional IBAN checksum checks, and date window validation (30-day back/future checks).
 - **Output Generation**: Generates multi-entry CAMT.054 XML files based on processed batch data.
+
+In Flow Definitions, enable **Validate IBAN checksum** to check each uploaded
+transaction's IBAN using basic structure checks and mod-97. It is off by default,
+including for existing flows. The configured IBAN patterns still apply separately.
+Checksum validation does not check country-specific IBAN lengths, account existence,
+or ownership. BICs are compared with the configured allowlist, not a registration
+database; an empty BIC or IBAN rule list imposes no allowlist or pattern restriction.
 
 ## Accessibility
 The project uses WCAG 2.1 AA as a design goal, not a claim of conformance:
