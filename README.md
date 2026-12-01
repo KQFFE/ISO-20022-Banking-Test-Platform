@@ -82,9 +82,8 @@ python -m venv venv
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
-# Verify dependencies installed (should show 50+ packages including anthropic)
-pip list | findstr anthropic  # Windows PowerShell
-# or on macOS/Linux: pip list | grep anthropic
+# Verify the Anthropic package is installed in this Python environment
+python -m pip show anthropic
 
 # Frontend dependencies (run in a new terminal, not inside the backend venv)
 cd ..
@@ -134,32 +133,37 @@ This project includes **LLM-powered self-healing test automation**. When tests f
 
 ### Setup Phase 1 Features
 
-1. **Copy `.env.example` to `backend/.env`** and add your Anthropic API key:
+1. **Copy the root `.env.example` to `backend/.env`** from the repository root:
    ```bash
-   cd backend
-   cp .env.example .env
+   cp .env.example backend/.env
    ```
+   Do not overwrite an existing `backend/.env` containing your configuration.
 
 2. **Edit `backend/.env` with your Claude API key and model:**
    ```
    DATABASE_URL="sqlite:///./test.db"
    ANTHROPIC_API_KEY="sk-ant-your-key-here"
-   CLAUDE_MODEL="claude-opus-5-5"
+   CLAUDE_MODEL="claude-sonnet-5-5"
    ```
    
    > **Model options (Dec 2026):**
-   > - `claude-opus-5-5` ← Recommended for best analysis (default)
-   > - `claude-sonnet-5-5` ← Faster, good balance of speed/intelligence
+   > - `claude-opus-5-5` ← Higher-capability option
+   > - `claude-sonnet-5-5` ← Example setting, good balance of speed/intelligence
    > - `claude-haiku-5-5` ← Budget option, fastest
 
 3. **Verify API Connection:**
-   From the activated backend venv, test that your API key and model work:
+   From the repository root, activate the backend venv and send a small API request.
+   This makes a real request and may incur charges:
    ```bash
    cd backend
-   python -c "from anthropic import Anthropic; import os; from dotenv import load_dotenv; load_dotenv(); client = Anthropic(); model = os.getenv('CLAUDE_MODEL'); print(f'[OK] Connected to {model}')"
+   .\venv\Scripts\Activate.ps1  # Windows PowerShell
+   # or: .\venv\Scripts\activate.bat  # Windows CMD
+   # or: source venv/bin/activate  # macOS/Linux
+   python -c "import os; from dotenv import load_dotenv; from anthropic import Anthropic; load_dotenv('.env'); response = Anthropic().messages.create(model=os.environ['CLAUDE_MODEL'], max_tokens=50, messages=[{'role': 'user', 'content': 'Reply briefly: connection successful.'}]); print('API request succeeded; model:', response.model)"
    ```
    
-   You should see: `[OK] Connected to claude-opus-5-5` (or whichever model you chose)
+   A successful request prints the model returned by the API. Existing environment
+   variables take precedence over values in `.env`, as they do for the backend.
 
 4. **Troubleshooting API Connection:**
    - **"ModuleNotFoundError: No module named 'anthropic'"** → Run `pip install -r requirements.txt` again
