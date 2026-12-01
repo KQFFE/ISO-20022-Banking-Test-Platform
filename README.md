@@ -85,8 +85,7 @@ python -m pip install -r requirements.txt
 # Verify the Anthropic package is installed in this Python environment
 python -m pip show anthropic
 
-# Frontend dependencies (run in a new terminal, not inside the backend venv)
-cd ..
+# Frontend dependencies (run in a new terminal on root level, not inside the backend venv)
 npm install --prefix frontend
 
 # Install Playwright browsers (required for E2E tests)
