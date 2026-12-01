@@ -27,7 +27,8 @@ The project uses WCAG 2.1 AA as a design goal, not a claim of conformance:
 ### Automated Accessibility Testing
 The frontend CI pipeline includes an automated accessibility gate using `@axe-core/playwright`.
 
-This runs against key pages in the app and checks for common WCAG 2.1 AA violations, including:
+This runs against key pages using axe's WCAG 2.0 and 2.1 A/AA rule tags
+(`wcag2a`, `wcag2aa`, `wcag21a`, and `wcag21aa`), including checks for:
 - unlabeled form controls
 - missing form field names
 - invalid ARIA usage

@@ -47,6 +47,9 @@ frontend/test-snapshots/
 *.swp
 *.swo
 
+# Local task tracking
+/Fixes.md
+
 # OS files
 .DS_Store
 Thumbs.db

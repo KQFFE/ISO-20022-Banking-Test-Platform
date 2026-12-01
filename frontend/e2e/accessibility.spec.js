@@ -9,7 +9,7 @@ test.describe('Accessibility', () => {
       await page.goto(route);
 
       const accessibilityScanResults = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa'])
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .analyze();
 
       expect(accessibilityScanResults.violations).toEqual([]);
