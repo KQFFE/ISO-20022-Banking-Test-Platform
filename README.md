@@ -290,7 +290,8 @@ The CI job does the following:
 2. creates the backend venv, installs Python requirements, and applies migrations
 3. installs frontend dependencies and starts the backend
 4. runs backend tests and checks the backend is responding
-5. installs Playwright Chromium and runs the reporter regression tests
+5. installs Playwright Chromium (retrying transient failures up to three attempts)
+   and runs the reporter regression tests
 6. runs accessibility and frontend E2E tests (the intentional POC is skipped)
 
 CI disables the root setup lifecycle and performs those setup steps explicitly.

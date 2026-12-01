@@ -1,23 +1,20 @@
 const { test, expect } = require('./test-fixtures');
+const { randomUUID } = require('node:crypto');
 
 test.describe('Flow Definition Validations', () => {
-  const uniqueFlowName = 'Validation Test Flow ' + Date.now();
+  let uniqueFlowName;
 
-  // Robust Cleanup: Ensures test data is removed from the database after every run
-  test.afterEach(async ({ page }) => {
-    try {
-      await page.goto('/flows');
-      // Use the semantic row role and filter by the unique name
-      const flowRow = page.getByRole('row').filter({ hasText: uniqueFlowName });
-      if (await flowRow.count() > 0) {
-        page.on('dialog', dialog => dialog.accept()); 
-        // Targeted delete within the specific row
-        await flowRow.getByRole('button', { name: /delete/i }).click();
-        // Verify removal from the data-testid container
-        await expect(page.getByTestId('flow-list')).not.toContainText(uniqueFlowName);
-      }
-    } catch (e) {
-      console.log('Cleanup navigation failed or flow already deleted');
+  test.beforeEach(() => {
+    uniqueFlowName = 'Validation Test Flow ' + randomUUID();
+  });
+
+  test.afterEach(async ({ request }) => {
+    const response = await request.get('http://127.0.0.1:8000/flows/');
+    expect(response.ok()).toBeTruthy();
+    const flows = await response.json();
+    for (const flow of flows.filter(item => item.name === uniqueFlowName)) {
+      const deleted = await request.delete(`http://127.0.0.1:8000/flows/${flow.id}`);
+      expect(deleted.ok()).toBeTruthy();
     }
   });
 
