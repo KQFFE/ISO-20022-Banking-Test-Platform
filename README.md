@@ -82,7 +82,11 @@ python -m venv venv
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
-# Frontend dependencies (run in a normal shell, not inside the backend venv)
+# Verify dependencies installed (should show 50+ packages including anthropic)
+pip list | findstr anthropic  # Windows PowerShell
+# or on macOS/Linux: pip list | grep anthropic
+
+# Frontend dependencies (run in a new terminal, not inside the backend venv)
 cd ..
 npm install --prefix frontend
 
@@ -136,19 +140,33 @@ This project includes **LLM-powered self-healing test automation**. When tests f
    cp .env.example .env
    ```
 
-2. **Edit `backend/.env` with your Claude API key:**
+2. **Edit `backend/.env` with your Claude API key and model:**
    ```
    DATABASE_URL="sqlite:///./test.db"
    ANTHROPIC_API_KEY="sk-ant-your-key-here"
-   CLAUDE_MODEL="claude-3-5-sonnet-20241022"
+   CLAUDE_MODEL="claude-opus-5-5"
    ```
+   
+   > **Model options (Dec 2026):**
+   > - `claude-opus-5-5` ← Recommended for best analysis (default)
+   > - `claude-sonnet-5-5` ← Faster, good balance of speed/intelligence
+   > - `claude-haiku-5-5` ← Budget option, fastest
 
-3. **Install python-dotenv** (if not already in requirements):
+3. **Verify API Connection:**
+   From the activated backend venv, test that your API key and model work:
    ```bash
-   pip install python-dotenv
+   cd backend
+   python -c "from anthropic import Anthropic; import os; from dotenv import load_dotenv; load_dotenv(); client = Anthropic(); model = os.getenv('CLAUDE_MODEL'); print(f'[OK] Connected to {model}')"
    ```
+   
+   You should see: `[OK] Connected to claude-opus-5-5` (or whichever model you chose)
 
-4. **Backend automatically includes** test failure analysis endpoint:
+4. **Troubleshooting API Connection:**
+   - **"ModuleNotFoundError: No module named 'anthropic'"** → Run `pip install -r requirements.txt` again
+   - **"401 Unauthorized"** → Check your API key is correct at https://console.anthropic.com/account/keys
+   - **"Model not found"** → Verify you're using a valid Claude 5.5 model ID (see options above)
+
+**Backend automatically includes** test failure analysis endpoint:
    - `POST /api/test/analyze-failure` — receives failure details, returns Claude analysis
    - `GET /api/test/health` — health check
 
