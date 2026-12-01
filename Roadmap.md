@@ -40,9 +40,14 @@ The ISO-20022 Banking Test Platform is exceptionally well-suited for AI-native t
 
 ## Phase 1: Self-Healing Test Automation (Higher ROI, Faster Wins)
 
-**STATUS: ✅ FULLY COMPLETE** (Completed 2026-11-25)
+**STATUS: Implementation complete; effectiveness metrics remain open**
 
-**Overview:** Phase 1 is complete and verified. All core components built, integrated, and tested end-to-end. Backend successfully receives test failures from all 5 existing e2e tests, analyzes with Claude (or mock fallback), and returns structured root cause analysis. System automatically switches to real Claude when Anthropic account is provisioned. All acceptance criteria met across 1.1–1.4.
+**Overview:** The reporter, backend endpoint, and Claude integration are implemented.
+The normal E2E suite passes with the intentional POC skipped. A synthetic POC has
+been verified through Playwright, the backend, and real Claude; the backend was
+filtered to send only predefined synthetic data to the provider. Reporter and
+backend regression tests also use local mocks. Long-term accuracy, maintenance
+benefits, and CI overhead have not yet been measured.
 
 **Objective:** Reduce test flakiness and maintenance burden by automatically detecting and suggesting fixes for broken selectors.
 
@@ -55,18 +60,18 @@ The ISO-20022 Banking Test Platform is exceptionally well-suited for AI-native t
 - **Responsibilities:**
   - Hook into Playwright test failures
   - Capture:
-    - Failed selector/locator string
+    - Failed selector/locator string when extractable
     - Stack trace
     - Page context (URL, page title)
-    - Test name and step details
+    - Test name and source location
   - Serialize to JSON for LLM analysis
   - Integrate with Playwright config
 
 **Acceptance Criteria:**
-- [x] Reporter logs all test failures with selector information
-- [x] JSON output includes locator, error message, and DOM context
-- [x] Reporter runs without blocking test execution
-- [x] Integration verified with at least one manual test run
+- [x] Reporter records unexpected failures and timeouts, including selectors when extractable
+- [x] JSON output includes locator, error message, and a DOM tag-count summary
+- [x] Analysis runs concurrently; the reporter waits up to eight seconds per request before writing the report
+- [x] Integration verified using a synthetic intentional failure
 
 ### 1.2 LLM Analysis Integration
 
@@ -81,15 +86,15 @@ The ISO-20022 Banking Test Platform is exceptionally well-suited for AI-native t
     - Error message
     - Suggested fix strategies (DOM traversal, attribute changes, waiting logic)
   - Return structured suggestions with confidence levels
-  - Auto-fallback to mock responses when Claude unavailable (e.g., new Anthropic accounts)
+  - Mark mock responses clearly when the configured model returns HTTP 404
   - Lazy-load Anthropic client to prevent startup blocking
 
 **Acceptance Criteria:**
 - [x] Claude API integration working (using backend service pattern)
 - [x] Suggests 2-3 fix options with reasoning
 - [x] Integrates with failure reporter output
-- [x] Cost monitoring in place (logging API call counts)
-- [x] Mock fallback working when API unavailable
+- [x] Analysis requests and successful token usage are logged; provider billing remains authoritative
+- [x] Model-not-found mock fallback is explicitly identified; other errors are surfaced
 - [x] .env configuration properly loaded before service initialization
 
 ### 1.3 POC: Accessibility Tests
@@ -107,8 +112,8 @@ The ISO-20022 Banking Test Platform is exceptionally well-suited for AI-native t
 
 **Acceptance Criteria:**
 - [x] Run poc-llm-analysis.spec.js and capture intentional failure
-- [x] LLM correctly identifies the failure reason (e.g., "selector changed, try parent::div")
-- [x] Suggestion is accurate and actionable
+- [x] LLM identifies the missing selector in the synthetic POC
+- [ ] Suggestion accuracy and actionability validated across representative failures
 - [x] Reporter output is human-readable in HTML/JSON format
 - [x] End-to-end test: failure data → backend → Claude/mock → analysis response verified
 
@@ -123,12 +128,12 @@ The ISO-20022 Banking Test Platform is exceptionally well-suited for AI-native t
   - `transactions.spec.js` ✅
   - `accessibility.spec.js` ✅
 - **Status:** Complete (Verified 2026-11-25)
-- **Verification:** All 5 existing tests pass + POC test captures and analyzes failures
+- **Verification:** The 5 existing E2E spec files pass; the opt-in POC captures and analyzes a synthetic failure. Page context requires importing the shared E2E fixture.
 
 **Acceptance Criteria:**
-- [x] All 5 e2e test files run with LLM failure analysis enabled
+- [x] All 5 e2e test files use the reporter and shared failure-context fixture
 - [x] Reporter produces analysis output for failures
-- [x] Maintenance burden reduced (selector fixes available on demand)
+- [ ] Maintenance burden reduction measured over representative work
 
 ## Phase 2: Visual Regression Testing with Applitools Eyes
 

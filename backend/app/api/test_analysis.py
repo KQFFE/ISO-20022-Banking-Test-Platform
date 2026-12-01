@@ -5,8 +5,11 @@ Receives test failures from Playwright reporter and provides Claude-based
 root cause analysis and fix suggestions.
 """
 
+import os
+
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 from services.test_analyzer import analyze_test_failure, format_analysis_for_report
 
 router = APIRouter()
@@ -22,6 +25,7 @@ class TestFailureRequest(BaseModel):
     selector: str
     page_url: str
     page_title: str = "unknown"
+    dom_context: dict[str, int] = Field(default_factory=dict)
     status: str
     duration: int
 
@@ -40,6 +44,12 @@ async def analyze_failure(failure: TestFailureRequest):
     Returns:
         Analysis result with root_cause, suggestions, and confidence
     """
+    if not os.getenv("ANTHROPIC_API_KEY", "").strip():
+        raise HTTPException(
+            status_code=503,
+            detail="Test failure analysis requires ANTHROPIC_API_KEY in backend/.env or the environment.",
+        )
+
     try:
         # Convert request to service-compatible dict
         failure_dict = {
@@ -48,12 +58,13 @@ async def analyze_failure(failure: TestFailureRequest):
             "selector": failure.selector,
             "page_url": failure.page_url,
             "page_title": failure.page_title,
+            "dom_context": failure.dom_context,
             "stack_trace": failure.stack_trace,
             "timestamp": "",
         }
 
         # Call Claude API via service
-        analysis = analyze_test_failure(failure_dict)
+        analysis = await run_in_threadpool(analyze_test_failure, failure_dict)
 
         # Format for report
         report = format_analysis_for_report(failure_dict, analysis)

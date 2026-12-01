@@ -7,7 +7,13 @@ module.exports = defineConfig({
   retries: 0,
   timeout: 15000,
   workers: 1,
-  reporter: 'html',
+  reporter: [
+    [process.env.CI ? 'line' : 'html', { open: 'never' }],
+    ['./reporters/llm-failure-reporter.js', {
+      enableAnalysis: process.env.DISABLE_LLM_ANALYSIS !== 'true',
+      outputDir: process.env.LLM_ANALYSIS_OUTPUT_DIR || 'test-results/llm-analysis',
+    }],
+  ],
   use: {
     baseURL: 'http://localhost:3000',
     trace: 'on-first-retry',

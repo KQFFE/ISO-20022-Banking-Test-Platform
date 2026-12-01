@@ -4,14 +4,15 @@
  * This test deliberately uses a broken selector to demonstrate the LLM
  * analysis reporter in action. Run with:
  *
- *   npx playwright test poc-llm-analysis.spec.js
+ *   Set RUN_LLM_POC=1, then run npx playwright test poc-llm-analysis.spec.js
  *
  * Then check test-results/llm-analysis/llm-analysis-report.json for results.
  */
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./test-fixtures');
 
 test.describe('LLM Analysis POC', () => {
+  test.skip(process.env.RUN_LLM_POC !== '1', 'Set RUN_LLM_POC=1 to run the intentionally failing POC');
   test('accessibility test with intentional failure', async ({ page }) => {
     // This test will fail with a broken selector, triggering LLM analysis
     await page.goto('http://localhost:3000');

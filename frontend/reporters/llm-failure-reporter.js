@@ -1,8 +1,7 @@
 /**
  * Playwright reporter that captures test failures and sends them to Claude API for analysis.
  *
- * Usage: Add to playwright.config.js reporter array:
- *   reporter: ['html', require('./reporters/llm-failure-reporter.js')],
+ * Registered in playwright.config.js alongside the standard reporter.
  */
 
 const fs = require('fs');
@@ -14,6 +13,7 @@ class LLMFailureReporter {
       outputDir: options.outputDir || 'test-results/llm-analysis',
       apiEndpoint: options.apiEndpoint || 'http://localhost:8000',
       enableAnalysis: options.enableAnalysis !== false,
+      timeoutMs: options.timeoutMs || 8000,
       ...options,
     };
 
@@ -21,44 +21,45 @@ class LLMFailureReporter {
     this._ensureOutputDir();
 
     this.failures = [];
+    this.pendingAnalyses = [];
   }
 
   onBegin(config, suite) {
     // Reset failures at start of test run
     this.failures = [];
+    this.pendingAnalyses = [];
   }
 
   onTestEnd(test, result) {
     // Capture failures
-    if (result.status === 'failed') {
+    const unexpectedFailure = ['failed', 'timedOut'].includes(result.status) &&
+      result.status !== test.expectedStatus;
+    const unexpectedPass = result.status === 'passed' && test.expectedStatus === 'failed';
+    if (unexpectedFailure || unexpectedPass) {
       const failure = this._extractFailureInfo(test, result);
       this.failures.push(failure);
 
       if (this.options.enableAnalysis) {
-        this._analyzeFailure(failure).catch((err) => {
-          console.error('Error analyzing failure:', err.message);
-        });
+        this.pendingAnalyses.push(this._analyzeFailure(failure));
       }
     }
   }
 
   async onEnd(result) {
-    // Write summary report
-    if (this.failures.length > 0) {
-      const reportPath = path.join(this.options.outputDir, 'llm-analysis-report.json');
-      fs.writeFileSync(reportPath, JSON.stringify(
-        {
-          timestamp: new Date().toISOString(),
-          totalFailures: this.failures.length,
-          failures: this.failures,
-        },
-        null,
-        2
-      ));
+    await Promise.all(this.pendingAnalyses);
+    this._ensureOutputDir();
+    const reportPath = path.join(this.options.outputDir, 'llm-analysis-report.json');
+    fs.writeFileSync(reportPath, JSON.stringify(
+      {
+        timestamp: new Date().toISOString(),
+        totalFailures: this.failures.length,
+        failures: this.failures,
+      },
+      null,
+      2
+    ));
 
-      console.log(`\n📊 LLM Failure Analysis Report: ${reportPath}`);
-      console.log(`Found ${this.failures.length} failure(s) with LLM suggestions`);
-    }
+    console.log(`\nLLM failure report: ${reportPath} (${this.failures.length} failure(s))`);
   }
 
   /**
@@ -67,21 +68,36 @@ class LLMFailureReporter {
   _extractFailureInfo(test, result) {
     const error = result.errors[0] || {};
     const location = test.location || {};
+    const context = this._extractPageContext(result.attachments || []);
 
     return {
       timestamp: new Date().toISOString(),
       test_name: test.title || 'Unknown Test',
       file: location.file || 'unknown',
       line: location.line || 0,
-      error_message: error.message || 'No error message',
+      error_message: error.message || (result.status === 'passed'
+        ? 'Test passed unexpectedly; it was expected to fail'
+        : 'No error message'),
       stack_trace: error.stack || '',
       selector: this._extractSelector(error.message),
-      page_url: result.stdout ? this._extractUrl(result.stdout) : 'unknown',
-      page_title: 'unknown',
+      page_url: context.page_url || (result.stdout ? this._extractUrl(result.stdout) : 'unknown'),
+      page_title: context.page_title || 'unknown',
+      dom_context: context.dom_context || {},
       status: result.status,
       duration: result.duration,
       llm_analysis: null, // Will be populated if analysis is enabled
     };
+  }
+
+  _extractPageContext(attachments) {
+    const attachment = attachments.find((item) => item.name === 'failure-context');
+    if (!attachment || !attachment.body) return {};
+    try {
+      return JSON.parse(attachment.body.toString());
+    } catch (error) {
+      console.warn('Could not parse failure page context:', error.message);
+      return {};
+    }
   }
 
   /**
@@ -96,16 +112,15 @@ class LLMFailureReporter {
     // "locator.fill: element not found inside "..."
 
     const patterns = [
-      /locator\(['"`]([^'"`]+)['"`]\)/i,
-      /matching ['"`]([^'"`]+)['"`]/i,
-      /waiting for locator\(\s*['"`]([^'"`]+)['"`]\s*\)/i,
-      /inside ['"`]([^'"`]+)['"`]/i,
+      /locator\(\s*(['"`])([\s\S]*?)\1\s*\)/i,
+      /matching (['"`])([\s\S]*?)\1/i,
+      /inside (['"`])([\s\S]*?)\1/i,
     ];
 
     for (const pattern of patterns) {
       const match = errorMessage.match(pattern);
-      if (match && match[1]) {
-        return match[1];
+      if (match && match[2]) {
+        return match[2];
       }
     }
 
@@ -116,8 +131,8 @@ class LLMFailureReporter {
    * Extract page URL from stdout (if available)
    */
   _extractUrl(stdout) {
-    // Look for navigated to URL in test output
-    const match = stdout.match(/navigated to|goto.*?['"`](https?:\/\/[^'"`\s]+)/i);
+    const output = stdout.map((chunk) => chunk.toString()).join('');
+    const match = output.match(/(?:navigated to|goto).*?['"`](https?:\/\/[^'"`\s]+)['"`]/i);
     if (match && match[1]) {
       return match[1];
     }
@@ -137,6 +152,7 @@ class LLMFailureReporter {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(failure),
+          signal: AbortSignal.timeout(this.options.timeoutMs),
         }
       );
 

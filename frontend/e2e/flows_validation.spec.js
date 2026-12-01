@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./test-fixtures');
 
 test.describe('Flow Definition Validations', () => {
   const uniqueFlowName = 'Validation Test Flow ' + Date.now();

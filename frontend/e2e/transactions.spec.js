@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./test-fixtures');
 
 test.describe('Transaction Lifecycle', () => {
   const testFlowName = '[TEST] E2E Flow ' + Date.now();

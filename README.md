@@ -61,7 +61,7 @@ This is a CI validation layer, not a substitute for manual accessibility testing
 
 ### 1. Prerequisites
 - Python 3.9+
-- Node.js & npm
+- Node.js 18+ & npm
 
 ### 2. Setup
 For a fresh checkout, you need to install both Python and frontend dependencies explicitly.
@@ -95,10 +95,12 @@ npx playwright install
 
 The root-level `npm install` is not the full setup for this project because the backend and frontend are separate runtime environments. The backend uses a venv under `backend/venv`, while the frontend uses `npm` packages in `frontend/` including the accessibility tooling (`@axe-core/playwright`) and Playwright test runner.
 
-After dependencies are installed, apply the database migrations from the activated backend venv:
+After dependencies are installed, apply the database migrations from a terminal in the
+repository root with the backend venv activated:
 
-```bash
+```powershell
 cd backend
+.\venv\Scripts\Activate.ps1
 python -m alembic upgrade head
 ```
 
@@ -124,11 +126,21 @@ python -m uvicorn app.main:app --port 8000
 npm start --prefix frontend
 ```
 
-> **Backend Configuration:** The backend defaults to SQLite database (`test.db`). It automatically loads configuration from `backend/.env` at startup, including the Claude API key for LLM-powered test failure analysis. See Phase 1 setup below.
+> **Backend Configuration:** The backend defaults to SQLite (`test.db`) and loads `backend/.env` if present. The application starts without an API key, but Claude failure analysis requires one.
 
 ## AI-Native Test Automation (Phase 1)
 
-This project includes **LLM-powered self-healing test automation**. When tests fail, Playwright automatically captures the failed selector and sends it to Claude API for root cause analysis and fix suggestions.
+The Playwright reporter captures unexpected failures and timeouts and requests Claude
+diagnosis through the backend. It suggests fixes for a developer to review; it does not
+automatically modify tests. Selector extraction is best-effort. The failure fixture
+captures the page URL and title and counts selected HTML tags; it does not capture raw
+HTML. New E2E specs should import `test` and `expect` from `./test-fixtures` to include
+that page context.
+
+**Data and cost:** When analysis is enabled and a key is configured, failure messages,
+stack traces, selectors, URLs, titles, and DOM tag counts are sent to Anthropic.
+Use synthetic test data only, review what tests may expose, and disable analysis when
+that data must not leave the machine. Real API calls may incur charges.
 
 ### Setup Phase 1 Features
 
@@ -166,7 +178,7 @@ This project includes **LLM-powered self-healing test automation**. When tests f
 
 4. **Troubleshooting API Connection:**
    - **"ModuleNotFoundError: No module named 'anthropic'"** → Run `pip install -r requirements.txt` again
-   - **"401 Unauthorized"** → Check your API key is correct at https://console.anthropic.com/account/keys
+   - **"401 Unauthorized"** → Check your API key at https://console.anthropic.com/account/keys and use straight quotes (`"`) rather than curly quotes in `.env`
    - **"Model not found"** → Verify you're using a valid Claude 5.5 model ID (see options above)
 
 **Backend automatically includes** test failure analysis endpoint:
@@ -186,16 +198,30 @@ npm start --prefix frontend
 
 # Terminal 3: Run POC test
 cd frontend
-npx playwright test e2e/poc-llm-analysis.spec.js
 ```
 
-**Expected:** Test fails intentionally (broken selector), HTML report generated in `test-results/`.
+In Terminal 3, enable the intentional failure before running it:
+
+```powershell
+$env:RUN_LLM_POC = "1"
+npx playwright test poc-llm-analysis.spec.js
+Remove-Item Env:\RUN_LLM_POC
+```
+
+The test intentionally exits with failure; normal suite runs skip it. The reporter
+writes `frontend/test-results/llm-analysis/llm-analysis-report.json`, including any
+analysis received. Requests run concurrently and are limited to eight seconds each;
+the reporter waits for them before writing the report. An unavailable backend or API
+produces a warning and leaves the analysis `null` without hiding the test failure.
 
 ### Testing LLM Analysis Endpoint (Manual)
 
 To verify Claude integration is working (see below for mock vs. real responses):
 
-**Note on API Access:** The backend includes automatic fallback to mock Claude responses. If your Anthropic account isn't provisioned with model access yet, you'll see mock analysis that demonstrates the system works. Once your account is activated at https://console.anthropic.com/settings, it will automatically switch to real Claude—no code changes needed.
+**Note on API Access:** A model-not-found (404) response uses a clearly marked mock
+analysis. Other provider errors are reported as errors; missing credentials return
+HTTP 503. Backend INFO logs record analysis requests and successful token usage;
+consult the provider dashboard for authoritative billing and usage.
 
 To test the endpoint:
 
@@ -225,14 +251,15 @@ Invoke-WebRequest -Uri "http://localhost:8000/api/test/analyze-failure" `
 
 ### Disable Phase 1 (Optional)
 
-To run tests without LLM analysis:
-```bash
-npx playwright test --reporter=html
+To retain the JSON failure report but avoid requests to the analysis endpoint:
+```powershell
+$env:DISABLE_LLM_ANALYSIS = "true"
+npx playwright test
+Remove-Item Env:\DISABLE_LLM_ANALYSIS
 ```
 
 **Documentation:**
 - See [Roadmap.md](./Roadmap.md) for AI-Native Test Automation initiative
-- See [PHASE_1_COMPLETE.md](./PHASE_1_COMPLETE.md) for implementation details
 - See [LLM_ANALYSIS_GUIDE.md](./frontend/e2e/LLM_ANALYSIS_GUIDE.md) for troubleshooting
 
 ### GitHub Actions / CI on Commit
@@ -247,8 +274,12 @@ The CI job does the following:
 5. starts the FastAPI backend on `http://localhost:8000`
 6. runs the backend `pytest` suite
 7. installs the Playwright browser dependencies
-8. runs the accessibility suite (`e2e/accessibility.spec.js`)
-9. runs the remaining frontend Playwright E2E suite
+8. runs the reporter regression tests, including a synthetic Playwright failure against a local mock endpoint
+9. runs the accessibility suite (`e2e/accessibility.spec.js`)
+10. runs the frontend Playwright E2E suite (the intentional POC is skipped)
+
+CI does not require Anthropic credentials or make real Claude requests. If a normal
+test fails, the reporter still records the failure; analysis is unavailable without a key.
 
 If any of these steps fail, the GitHub Actions job fails and the commit is marked as not passing the required `test` status check.
 

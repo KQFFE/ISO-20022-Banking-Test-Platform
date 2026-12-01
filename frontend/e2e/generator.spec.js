@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./test-fixtures');
 
 test.describe('ISO 20022 File Generator', () => {
   test('should update message type based on flow direction', async ({ page }) => {

@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./test-fixtures');
 
 test.describe('Dashboard / Overview', () => {
   test('should clear history and reset statistics', async ({ page }) => {

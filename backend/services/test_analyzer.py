@@ -6,18 +6,24 @@ fix suggestions and root cause analysis.
 """
 
 import json
+import logging
 import os
-from typing import Optional, TypedDict
-from anthropic import Anthropic
+from threading import Lock
+from typing import TypedDict
+from anthropic import Anthropic, NotFoundError
 
 _client = None
+_client_lock = Lock()
+logger = logging.getLogger("uvicorn.error.test_analyzer")
 
 
 def _get_client():
     """Lazy-load Anthropic client on first use."""
     global _client
     if _client is None:
-        _client = Anthropic()
+        with _client_lock:
+            if _client is None:
+                _client = Anthropic()
     return _client
 
 
@@ -27,6 +33,7 @@ class TestFailure(TypedDict):
     error_message: str
     page_url: str
     page_title: str
+    dom_context: dict[str, int]
     test_name: str
     stack_trace: str
     timestamp: str
@@ -56,6 +63,7 @@ def analyze_test_failure(failure: TestFailure) -> AnalysisResult:
 
     try:
         client = _get_client()
+        logger.info("Starting Claude failure analysis with model %s", model)
         response = client.messages.create(
             model=model,
             max_tokens=1024,
@@ -64,15 +72,16 @@ def analyze_test_failure(failure: TestFailure) -> AnalysisResult:
 
         content = response.content[0].text
         result = _parse_analysis_response(content)
+        if response.usage is not None:
+            logger.info(
+                "Claude failure analysis token usage: input=%s output=%s",
+                response.usage.input_tokens,
+                response.usage.output_tokens,
+            )
 
-    except Exception as e:
-        # Fallback to mock response if API fails (e.g., new account with no model access)
-        if "not_found_error" in str(e) or "404" in str(e):
-            import logging
-            logging.warning(f"Claude API unavailable: {str(e)}. Using mock response.")
-            result = _mock_analysis_response(failure)
-        else:
-            raise
+    except NotFoundError as e:
+        logger.warning("Claude API returned 404: %s. Using mock response.", e)
+        result = _mock_analysis_response(failure)
 
     return result
 
@@ -87,6 +96,7 @@ def _build_analysis_prompt(failure: TestFailure) -> str:
 - Failed Selector: {failure['selector']}
 - Page URL: {failure['page_url']}
 - Page Title: {failure['page_title']}
+- DOM element counts by tag: {json.dumps(failure.get('dom_context', {}))}
 - Stack Trace: {failure['stack_trace']}
 
 **Task:** Provide a concise analysis with:
