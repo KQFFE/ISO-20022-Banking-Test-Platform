@@ -3,10 +3,12 @@
   "version": "1.0.0",
   "description": "Root management for ISO 20022 Test Platform",
   "scripts": {
+    "postinstall": "node scripts/setup.js",
+    "start": "concurrently --kill-others --names backend,frontend \"npm run backend\" \"npm run frontend\"",
     "install:backend": "cd backend && python -m venv venv && (venv\\Scripts\\python -m pip install -r requirements.txt || ./venv/bin/python -m pip install -r requirements.txt)",
     "install:frontend": "npm install --prefix frontend",
     "install:all": "npm run install:backend && npm run install:frontend",
-    "backend": "cd backend && (venv\\Scripts\\python -m uvicorn app.main:app --reload --host localhost --port 8000 || ./venv/bin/python -m uvicorn app.main:app --reload --host localhost --port 8000)",
+    "backend": "node scripts/backend.js",
     "dev:backend": "npm run backend",
     "test:backend": "cd backend && pytest",
     "test:backend:cov": "cd backend && pytest --cov=app --cov-report=html",
@@ -14,6 +16,9 @@
     "test:frontend": "cd frontend && npx playwright test --workers 1",
     "test:frontend:install": "cd frontend && npx playwright install chromium",
     "dev:frontend": "npm run frontend",
-    "dev:all": "echo 'Please run backend and frontend in separate terminals using npm run backend and npm run frontend'"
+    "dev:all": "npm start"
+  },
+  "dependencies": {
+    "concurrently": "^9.2.5"
   }
 }

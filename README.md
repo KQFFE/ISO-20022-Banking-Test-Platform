@@ -2,7 +2,7 @@
 
 This application serves as a comprehensive test platform for interacting with and managing financial messages based on the ISO 20022 standard. It provides tools for viewing, validating, processing, and generating various financial message types, primarily focusing on payments and statements. The core scope includes simulating real-world financial message workflows, enabling developers and financial professionals to test integrations, validate message structures, and understand the lifecycle of ISO 20022 transactions in a controlled environment.
 
-> **🚀 AI-Native Test Automation Initiative** — See [Roadmap.md](./Roadmap.md) for planned integration of LLM-powered self-healing tests and Applitools Eyes visual regression testing.
+> **🚀 AI-Native Test Automation Initiative** — See [Roadmap.md](./Roadmap.md) for LLM-powered failure analysis and planned Applitools Eyes visual regression testing.
 
 ## Project Structure
 
@@ -64,67 +64,47 @@ This is a CI validation layer, not a substitute for manual accessibility testing
 - Node.js 18+ & npm
 
 ### 2. Setup
-For a fresh checkout, you need to install both Python and frontend dependencies explicitly.
+With Python and Node.js installed, open a terminal at the project root.
 
-```bash
-# Backend venv + Python requirements
-cd backend
-python -m venv venv
-
-# Activate the backend virtual environment
-# Windows PowerShell:
-.\venv\Scripts\Activate.ps1
-# Windows Command Prompt:
-# .\venv\Scripts\activate.bat
-# macOS/Linux:
-# source venv/bin/activate
-
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-
-# Verify the Anthropic package is installed in this Python environment
-python -m pip show anthropic
-
-# Frontend dependencies (run in a new terminal on root level, not inside the backend venv)
-npm install --prefix frontend
-
-# Install Playwright browsers (required for E2E tests)
-cd frontend
-npx playwright install
-```
-
-The root-level `npm install` is not the full setup for this project because the backend and frontend are separate runtime environments. The backend uses a venv under `backend/venv`, while the frontend uses `npm` packages in `frontend/` including the accessibility tooling (`@axe-core/playwright`) and Playwright test runner.
-
-After dependencies are installed, apply the database migrations from a terminal in the
-repository root with the backend venv activated:
-
+**Windows PowerShell:**
 ```powershell
-cd backend
-.\venv\Scripts\Activate.ps1
-python -m alembic upgrade head
+npm install; if ($? -and $LASTEXITCODE -eq 0) { .\backend\venv\Scripts\Activate.ps1 }
 ```
 
-> Important: the venv is created under `backend/venv`, not at the repository root. The correct activation path is `cd backend` followed by `./venv/Scripts/Activate.ps1` on Windows or `source venv/bin/activate` on macOS/Linux.
-> 
-> Also important: Playwright requires both the npm package AND the browsers to be installed. Run `npx playwright install` from the `frontend/` directory after `npm install --prefix frontend`.
+**Windows Command Prompt:**
+```cmd
+npm install && call backend\venv\Scripts\activate.bat
+```
+
+**macOS/Linux:**
+```bash
+npm install && source backend/venv/bin/activate
+```
+
+This creates `backend/venv` if needed, installs Python and frontend dependencies
+and Playwright browsers, and applies Alembic migrations. Internet access is
+needed for missing packages and browsers. After installation succeeds, the command
+activates the venv in this terminal. Keep it open for development and testing;
+for example, run `cd backend` and `python -m pytest`.
+
+The activation is performed by your shell after `npm install` finishes; npm
+cannot activate its parent terminal by itself.
+
+**Database:** Every root `npm install` applies migrations to the configured
+database. Check `DATABASE_URL` in the environment or `backend/.env` and back up
+the database first. Without configuration, the backend uses SQLite. Root
+`npm ci` also runs setup unless scripts are disabled.
 
 ### 3. Running the App
-Start the tiers in separate terminal windows from the project root:
+Open **another terminal** at the project root and run:
 
-**Terminal 1 (Backend):** 
 ```bash
-cd backend
-.\venv\Scripts\Activate.ps1  # Windows PowerShell
-# or: .\venv\Scripts\activate.bat  # Windows CMD
-# or: source venv/bin/activate  # macOS/Linux
-
-python -m uvicorn app.main:app --port 8000
+npm start
 ```
 
-**Terminal 2 (Frontend):** 
-```bash
-npm start --prefix frontend
-```
+Both servers run in this second terminal with labeled output. Press Ctrl+C to
+stop them. You do not need to activate the venv there: the backend uses its venv
+Python directly. Run `npm run backend` or `npm run frontend` separately if preferred.
 
 > **Backend Configuration:** The backend defaults to SQLite (`test.db`) and loads `backend/.env` if present. The application starts without an API key, but Claude failure analysis requires one.
 
@@ -135,18 +115,24 @@ diagnosis through the backend. It suggests fixes for a developer to review; it d
 automatically modify tests. Selector extraction is best-effort. The failure fixture
 captures the page URL and title and counts selected HTML tags; it does not capture raw
 HTML. New E2E specs should import `test` and `expect` from `./test-fixtures` to include
-that page context.
+that page context. Tests using Playwright's standard fixture still produce a failure
+record, but without that context.
 
-**Data and cost:** When analysis is enabled and a key is configured, failure messages,
-stack traces, selectors, URLs, titles, and DOM tag counts are sent to Anthropic.
+**Data and cost:** When analysis is enabled and a key is configured, test names,
+failure messages, stack traces, selectors, URLs, titles, and DOM tag counts are sent to Anthropic.
 Use synthetic test data only, review what tests may expose, and disable analysis when
 that data must not leave the machine. Real API calls may incur charges.
 
 ### Setup Phase 1 Features
 
-1. **Copy the root `.env.example` to `backend/.env`** from the repository root:
+1. **Create `backend/.env` if it does not already exist.** From the repository
+   root in PowerShell:
+   ```powershell
+   if (-not (Test-Path .\backend\.env)) { Copy-Item .\.env.example .\backend\.env }
+   ```
+   On macOS/Linux:
    ```bash
-   cp .env.example backend/.env
+   cp -n .env.example backend/.env
    ```
    Do not overwrite an existing `backend/.env` containing your configuration.
 
@@ -163,13 +149,11 @@ that data must not leave the machine. Real API calls may incur charges.
    > - `claude-haiku-5-5` ← Budget option, fastest
 
 3. **Verify API Connection:**
-   From the repository root, activate the backend venv and send a small API request.
+   In the development terminal from setup, with the backend venv active, go to
+   `backend` if you are still at the project root and send a small API request.
    This makes a real request and may incur charges:
    ```bash
    cd backend
-   .\venv\Scripts\Activate.ps1  # Windows PowerShell
-   # or: .\venv\Scripts\activate.bat  # Windows CMD
-   # or: source venv/bin/activate  # macOS/Linux
    python -c "import os; from dotenv import load_dotenv; from anthropic import Anthropic; load_dotenv('.env'); response = Anthropic().messages.create(model=os.environ['CLAUDE_MODEL'], max_tokens=50, messages=[{'role': 'user', 'content': 'Reply briefly: connection successful.'}]); print('API request succeeded; model:', response.model)"
    ```
    
@@ -187,32 +171,54 @@ that data must not leave the machine. Real API calls may incur charges.
 
 ### Running POC Test
 
-```bash
-# Terminal 1: Backend (with backend/.env configured)
-cd backend
-.\venv\Scripts\Activate.ps1
-python -m uvicorn app.main:app --port 8000
-
-# Terminal 2: Frontend
-npm start --prefix frontend
-
-# Terminal 3: Run POC test
-cd frontend
-```
-
-In Terminal 3, enable the intentional failure before running it:
+Configure `backend/.env` as above and start both servers with `npm start` in the
+second terminal, as described in [Running the App](#3-running-the-app). Keep
+that terminal open. In a separate development terminal, start at the project root
+and run the intentional failure (PowerShell):
 
 ```powershell
+cd frontend
 $env:RUN_LLM_POC = "1"
 npx playwright test poc-llm-analysis.spec.js
 Remove-Item Env:\RUN_LLM_POC
 ```
 
+On macOS/Linux, run from the project root:
+
+```bash
+cd frontend
+RUN_LLM_POC=1 npx playwright test poc-llm-analysis.spec.js
+```
+
 The test intentionally exits with failure; normal suite runs skip it. The reporter
 writes `frontend/test-results/llm-analysis/llm-analysis-report.json`, including any
-analysis received. Requests run concurrently and are limited to eight seconds each;
+analysis received under `failures[].llm_analysis`. Set `LLM_ANALYSIS_OUTPUT_DIR`
+before running Playwright to change the report directory. Do not override the
+configured reporter with `--reporter`, or the LLM reporter will not run.
+Requests run concurrently and are limited to eight seconds each;
 the reporter waits for them before writing the report. An unavailable backend or API
 produces a warning and leaves the analysis `null` without hiding the test failure.
+
+To run focused regression tests without calling Claude, use separate development
+terminal commands:
+
+```bash
+# From frontend
+node --test reporters/llm-failure-reporter.test.js
+
+# From backend, with the venv active
+python -m pytest tests/test_test_analysis.py
+```
+
+**Troubleshooting the report:**
+- **503:** Set `ANTHROPIC_API_KEY` in `backend/.env` or the backend environment,
+  then restart the backend.
+- **Connection warning or `null` analysis:** Check that the backend is running on
+  port 8000, the provider is reachable, and the request finishes within eight seconds.
+- **Mock analysis:** Check `CLAUDE_MODEL` and account access; a model-not-found
+  response is marked `[MOCK RESPONSE]`.
+- **No JSON report:** Check the report directory and ensure the configured reporter
+  was not overridden.
 
 ### Testing LLM Analysis Endpoint (Manual)
 
@@ -223,7 +229,7 @@ analysis. Other provider errors are reported as errors; missing credentials retu
 HTTP 503. Backend INFO logs record analysis requests and successful token usage;
 consult the provider dashboard for authoritative billing and usage.
 
-To test the endpoint:
+With `npm start` running, test the endpoint from a separate terminal:
 
 ```powershell
 # From any terminal (not the one running uvicorn)
@@ -251,8 +257,10 @@ Invoke-WebRequest -Uri "http://localhost:8000/api/test/analyze-failure" `
 
 ### Disable Phase 1 (Optional)
 
-To retain the JSON failure report but avoid requests to the analysis endpoint:
+With both servers running, use a development terminal at the project root to
+retain the JSON failure report but avoid requests to the analysis endpoint:
 ```powershell
+cd frontend
 $env:DISABLE_LLM_ANALYSIS = "true"
 npx playwright test
 Remove-Item Env:\DISABLE_LLM_ANALYSIS
@@ -260,23 +268,20 @@ Remove-Item Env:\DISABLE_LLM_ANALYSIS
 
 **Documentation:**
 - See [Roadmap.md](./Roadmap.md) for AI-Native Test Automation initiative
-- See [LLM_ANALYSIS_GUIDE.md](./frontend/e2e/LLM_ANALYSIS_GUIDE.md) for troubleshooting
 
 ### GitHub Actions / CI on Commit
 Every push to `main` and every pull request triggers the workflow in `.github/workflows/ci.yml`.
 
 The CI job does the following:
 
-1. installs the root Node dependencies
-2. creates a Python virtual environment under `backend/venv`
-3. installs the backend Python requirements
-4. applies database migrations using Alembic
-5. starts the FastAPI backend on `http://localhost:8000`
-6. runs the backend `pytest` suite
-7. installs the Playwright browser dependencies
-8. runs the reporter regression tests, including a synthetic Playwright failure against a local mock endpoint
-9. runs the accessibility suite (`e2e/accessibility.spec.js`)
-10. runs the frontend Playwright E2E suite (the intentional POC is skipped)
+1. installs root Node dependencies with `npm ci --ignore-scripts`
+2. creates the backend venv, installs Python requirements, and applies migrations
+3. installs frontend dependencies and starts the backend
+4. runs backend tests and checks the backend is responding
+5. installs Playwright Chromium and runs the reporter regression tests
+6. runs accessibility and frontend E2E tests (the intentional POC is skipped)
+
+CI disables the root setup lifecycle and performs those setup steps explicitly.
 
 CI does not require Anthropic credentials or make real Claude requests. If a normal
 test fails, the reporter still records the failure; analysis is unavailable without a key.
@@ -293,34 +298,18 @@ This repository is a validation-focused project, not a remote deployment project
 - frontend behavior still passes Playwright assertions
 - accessibility regressions are caught automatically
 
-#### Why a commit may not build in GitHub Actions
-A common cause is that the repository originally contained Windows-specific shell commands in the root install scripts, while GitHub Actions runs on Linux. For example, commands such as `if not exist ...` and `venv\Scripts\...` work in Windows `cmd`, but fail under the Linux `sh` shell used by GitHub runners.
-
-This is why the fix was to avoid the Windows-only script path in CI and to install backend dependencies explicitly in the workflow instead of relying on a shell-specific postinstall script.
-
-#### How to fix that issue
-Use CI-safe commands such as:
-
-```bash
-python -m venv backend/venv
-backend/venv/bin/python -m pip install -r backend/requirements.txt
-npm ci --ignore-scripts
-npm install --prefix frontend
-```
-
-Then run the tests in the same environment that matches the project structure. If you use a branch protection rule or ruleset in GitHub, make the required status check `test` and require it before merge.
-
-
 ## Testing & Quality
 
 ### Automated Testing
 We use `pytest` for the backend and `Playwright` for frontend E2E.
+Run `node --test scripts/setup.test.js` to check the npm setup workflow without
+installing packages or changing a database.
 
 ### Synthetic ISO 20022 Test Data
 
 The backend includes a deterministic generator for test-only German `pain.001.001.03` files. It uses no external services or customer data and creates synthetic payer/merchant labels, EUR amounts, future execution dates, and checksum-valid German IBANs. Synthetic BICs are paired with the bank-code portion of the generated debtor IBAN.
 
-Generate a file from the `backend` directory:
+Generate a file from the `backend` directory with the venv active:
 
 ```bash
 python -m app.services.synthetic_data --count 25 --seed 42 --output outputs/synthetic-pain001.xml
@@ -334,7 +323,8 @@ Run its focused tests from the `backend` directory with `pytest tests/test_synth
 - **Logic Tests**: `backend/tests/test_iso_logic.py`
 - **API Integration**: `backend/tests/test_api.py`
 
-**Run Tests & View Coverage:**
+**Run Tests & View Coverage:** From the project root in the development
+terminal where the backend venv is active:
 ```bash
 # Run all backend tests
 npm run test:backend
@@ -353,18 +343,15 @@ The suite includes:
 - browser-level assertions for UI correctness
 - automated WCAG accessibility checks using `@axe-core/playwright`
 
+After completing setup and starting both servers with `npm start` in the second
+terminal, run from the project root in a development terminal:
+
 ```bash
-# 1. Install frontend dependencies (if you have not already)
-npm install --prefix frontend
-
-# 2. Install browser binaries (first time only)
-npm run test:frontend:install
-
-# 3. Run E2E suite (Ensure dev servers are running)
 npm run test:frontend
 ```
 
-If you have not run the frontend installation after pulling in the new axe dependency, the project will not have the accessibility package available in CI or locally.
+Root `npm install` already installs the frontend dependencies and Playwright
+browsers needed for these tests.
 
 The accessibility spec is intentionally separate so the repo can distinguish between functional regression failures and accessibility violations. This makes it easier to debug and fix both categories independently while still blocking broken code in CI.
 

@@ -103,7 +103,7 @@ Next Steps:
    Get-Content test-results/llm-analysis/llm-analysis-report.json | jq .
 
 Documentation:
-   - frontend/e2e/LLM_ANALYSIS_GUIDE.md (comprehensive guide)
+   - README.md (setup, testing, and troubleshooting)
    - Roadmap.md (overall initiative roadmap)
 
 "@ -ForegroundColor Cyan
