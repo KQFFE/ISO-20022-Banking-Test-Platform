@@ -1,5 +1,4 @@
 fastapi
-uvicorn
 sqlalchemy
 pydantic
 python-multipart
@@ -12,6 +11,5 @@ uvicorn[standard]
 pytest
 pytest-asyncio
 pytest-cov
-httpx
 alembic
 anthropic

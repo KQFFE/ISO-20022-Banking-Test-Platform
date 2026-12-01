@@ -37,6 +37,7 @@ build/
 .pnp.js
 
 # Playwright artifacts
+/test-results/
 frontend/playwright-report/
 frontend/test-results/
 frontend/test-snapshots/
