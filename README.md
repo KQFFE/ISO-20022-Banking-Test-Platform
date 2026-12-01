@@ -34,7 +34,10 @@ This runs against key pages using axe's WCAG 2.0 and 2.1 A/AA rule tags
 - invalid ARIA usage
 - poor color-contrast and semantic navigation issues (as flagged by axe)
 
-The accessibility suite is in `frontend/e2e/accessibility.spec.js` and is included in the GitHub Actions flow before the rest of the frontend suite completes. If axe reports violations, the build fails and the commit is blocked by the required `test` status check.
+The accessibility suite is in `frontend/e2e/accessibility.spec.js` and runs in
+GitHub Actions before the rest of the frontend suite. If axe reports violations,
+the `test` job fails. Blocking a merge requires branch protection or a ruleset
+that requires this status check.
 
 This is a CI validation layer, not a substitute for manual accessibility testing or an assessment of WCAG conformance.
 
@@ -271,7 +274,8 @@ Remove-Item Env:\DISABLE_LLM_ANALYSIS
 - See [Roadmap.md](./Roadmap.md) for AI-Native Test Automation initiative
 
 ### GitHub Actions / CI on Commit
-Every push to `main` and every pull request triggers the workflow in `.github/workflows/ci.yml`.
+Pushes to `main` and pull requests targeting `main` trigger the workflow in
+`.github/workflows/ci.yml`.
 
 The CI job does the following:
 
@@ -284,10 +288,12 @@ The CI job does the following:
 
 CI disables the root setup lifecycle and performs those setup steps explicitly.
 
-CI does not require Anthropic credentials or make real Claude requests. If a normal
-test fails, the reporter still records the failure; analysis is unavailable without a key.
+CI does not configure Anthropic credentials. The reporter records accessibility
+and other frontend test failures, but analysis is unavailable without a key.
+Failed analysis requests can produce warnings. The JSON report stays on the
+runner and is not uploaded as an artifact.
 
-If any of these steps fail, the GitHub Actions job fails and the commit is marked as not passing the required `test` status check.
+If any of these steps fail, the GitHub Actions `test` job fails.
 
 This is how GitHub prevents a broken commit from being merged when branch protection or a ruleset requires the status check to pass.
 
